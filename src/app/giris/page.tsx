@@ -39,16 +39,23 @@ export default function GirisPage() {
         const { data, error: err } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { first_name: firstName, last_name: lastName } },
+          options: {
+            data: {
+              first_name: firstName.trim(),
+              last_name: lastName.trim(),
+              business_name: businessName.trim(),
+            },
+          },
         });
         if (err) throw err;
         if (data.user && data.session) {
-          await supabase.from("profiles").upsert({
+          const { error: profErr } = await supabase.from("profiles").upsert({
             id: data.user.id,
             email,
             first_name: firstName.trim(),
             last_name: lastName.trim(),
           });
+          if (profErr) throw profErr;
           const tvCode = `TV-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.floor(10 + Math.random() * 89)}`;
           const bizCode = `KC-${Math.floor(1000 + Math.random() * 8999)}`;
           const { data: biz, error: bizErr } = await supabase
@@ -61,13 +68,14 @@ export default function GirisPage() {
             .select("id")
             .single();
           if (bizErr) throw bizErr;
-          await supabase.from("business_members").insert({
+          const { error: memErr } = await supabase.from("business_members").insert({
             business_id: biz.id,
             user_id: data.user.id,
             contact: email,
             role: "admin",
             status: "active",
           });
+          if (memErr) throw memErr;
           router.push("/");
           router.refresh();
         } else {

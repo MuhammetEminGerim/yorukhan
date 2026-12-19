@@ -691,6 +691,13 @@ export async function dbCreateBusiness(info: {
       status: "active",
     });
     if (memErr) throw memErr;
+    await supabase.from("profiles").upsert({
+      id: user.id,
+      email: user.email ?? "",
+      first_name: String(user.user_metadata?.first_name ?? ""),
+      last_name: String(user.user_metadata?.last_name ?? ""),
+      updated_at: new Date().toISOString(),
+    });
     return { ok: true, data: { businessId: biz.id as string, code, tvCode } };
   } catch (e) {
     return { ok: false, error: errMsg(e) };

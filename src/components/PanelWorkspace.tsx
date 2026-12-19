@@ -333,12 +333,24 @@ export function PanelWorkspace({
     const init = async () => {
       if (supabaseConfigured) {
         const remote = await loadSupabaseState();
-        if (active && remote) {
+        if (!active) return;
+        setDataSource("supabase");
+        if (remote) {
           setState(remote);
-          setDataSource("supabase");
-          setHydrated(true);
-          return;
+        } else {
+          // Authenticated user has no business yet (e.g. email confirmation flow).
+          // NEVER fall back to sample/seed data when Supabase is configured!
+          const supabase = createClient();
+          const userRes = supabase ? await supabase.auth.getUser() : null;
+          const metaBiz = String(userRes?.data?.user?.user_metadata?.business_name ?? "").trim();
+          if (metaBiz) {
+            setNewBiz((prev) => ({ ...prev, name: prev.name || metaBiz }));
+          }
+          setRoute("baslangic");
         }
+        setBulk((prev) => (prev.date ? prev : { ...prev, date: new Date().toISOString().slice(0, 10) }));
+        setHydrated(true);
+        return;
       }
       try {
         const raw = localStorage.getItem(STORE_KEY);
@@ -401,6 +413,10 @@ export function PanelWorkspace({
     if (remote) {
       setState(remote);
       setDataSource("supabase");
+    } else if (supabaseConfigured) {
+      setState(createEmptyState());
+      setDataSource("supabase");
+      setRoute("baslangic");
     }
   };
 
@@ -417,6 +433,12 @@ export function PanelWorkspace({
   const notInQueue = useMemo(() => state.animals.filter((a) => a.queueIndex == null), [state.animals]);
 
   const go = (next: Route, nextParam: string | null = null) => {
+    if (supabaseConfigured && state.activeBusinessId === "init" && next !== "baslangic") {
+      setRoute("baslangic");
+      setMobileMenuOpen(false);
+      notify("Başlamak için önce işletmenizi oluşturun.");
+      return;
+    }
     setRoute(next);
     setParam(nextParam);
     setMobileMenuOpen(false);
@@ -2548,17 +2570,25 @@ export function PanelWorkspace({
 
     if (route === "baslangic") {
       const districts = newBiz.city ? TR_CITIES[newBiz.city] ?? [] : [];
+      const needsOnboarding = supabaseConfigured && state.activeBusinessId === "init";
       return (
         <div className="max-w-lg rounded-xl bg-white border border-[#dfe5e2] p-5 shadow-sm space-y-3">
           <h2 className="font-extrabold text-lg">İşletmenizi oluşturun</h2>
-          <input value={newBiz.name} onChange={(e) => setNewBiz({ ...newBiz, name: e.target.value })} placeholder="Örn: Yılmaz Besi Çiftliği" className="w-full rounded-lg border border-[#cbd5d0] px-3 py-2 text-sm" />
+          {needsOnboarding && (
+            <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900">
+              Hesabınız hazır! Başlamak için ilk işletmenizi oluşturun. Verileriniz doğrudan Supabase hesabınıza kaydedilir.
+            </div>
+          )}
+          <input value={newBiz.name} onChange={(e) => setNewBiz({ ...newBiz, name: e.target.value })} placeholder="Örn: Yörükhan Besi Çiftliği" className="w-full rounded-lg border border-[#cbd5d0] px-3 py-2 text-sm" />
           <div className="grid grid-cols-2 gap-3">
             <select value={newBiz.city} onChange={(e) => setNewBiz({ ...newBiz, city: e.target.value, district: "" })} className="rounded-lg border border-[#cbd5d0] px-3 py-2 text-sm"><option value="">İl seçin</option>{Object.keys(TR_CITIES).map((c) => <option key={c}>{c}</option>)}</select>
             <select disabled={!newBiz.city} value={newBiz.district} onChange={(e) => setNewBiz({ ...newBiz, district: e.target.value })} className="rounded-lg border border-[#cbd5d0] px-3 py-2 text-sm disabled:opacity-50"><option value="">{newBiz.city ? "İlçe seçin" : "Önce il seçin"}</option>{districts.map((d) => <option key={d}>{d}</option>)}</select>
           </div>
           <input value={newBiz.phone} onChange={(e) => setNewBiz({ ...newBiz, phone: e.target.value })} placeholder="0 (5XX) XXX XX XX" className="w-full rounded-lg border border-[#cbd5d0] px-3 py-2 text-sm" />
           <div className="flex justify-end gap-2">
-            <button onClick={() => go("panel")} className="rounded-lg border border-[#cbd5d0] px-3 py-2 text-sm font-semibold">İptal</button>
+            {!needsOnboarding && (
+              <button onClick={() => go("panel")} className="rounded-lg border border-[#cbd5d0] px-3 py-2 text-sm font-semibold">İptal</button>
+            )}
             <button onClick={async () => {
               if (!newBiz.name.trim() || !newBiz.city || !newBiz.district) return notify("Tüm zorunlu alanları doldurun");
               if (dataSource === "supabase") {
@@ -2679,9 +2709,11 @@ export function PanelWorkspace({
               <LogOut className="w-3.5 h-3.5" /> Çıkış Yap
             </button>
           )}
-          <button onClick={() => { setState(createSeedState()); notify("Örnek veriler yüklendi"); }} className="w-full rounded-lg bg-white/10 hover:bg-white/15 py-1.5 text-xs font-semibold text-white">
-            Örnek Verileri Yükle
-          </button>
+          {!supabaseConfigured && (
+            <button onClick={() => { setState(createSeedState()); notify("Örnek veriler yüklendi"); }} className="w-full rounded-lg bg-white/10 hover:bg-white/15 py-1.5 text-xs font-semibold text-white">
+              Örnek Verileri Yükle
+            </button>
+          )}
         </div>
       </aside>
 
@@ -2697,8 +2729,8 @@ export function PanelWorkspace({
               <Menu className="w-4 h-4" />
             </button>
             <h1 className="text-base sm:text-lg font-extrabold truncate">{TITLES[route]}</h1>
-            <span className={`hidden sm:inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold shrink-0 ${dataSource === "supabase" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
-              {dataSource === "supabase" ? "Supabase Bağlı" : "Yerel Mod (.env.local bekleniyor)"}
+            <span className={`hidden sm:inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold shrink-0 ${dataSource === "supabase" ? (state.activeBusinessId === "init" ? "bg-blue-100 text-blue-800" : "bg-emerald-100 text-emerald-800") : "bg-amber-100 text-amber-800"}`}>
+              {dataSource === "supabase" ? (state.activeBusinessId === "init" ? "İlk İşletme Bekleniyor" : "Supabase Bağlı") : "Yerel Mod (.env.local bekleniyor)"}
             </span>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">

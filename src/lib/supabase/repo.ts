@@ -28,21 +28,29 @@ export async function loadSupabaseState(preferredBusinessId?: string): Promise<A
   } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const { data: memberships } = await supabase
+  const { data: memberships, error: memErr } = await supabase
     .from("business_members")
     .select("business_id, role, status")
     .eq("user_id", user.id)
     .eq("status", "active");
 
+  if (memErr) {
+    console.error("[loadSupabaseState] business_members error:", memErr.message);
+    return null;
+  }
   if (!memberships || memberships.length === 0) return null;
 
   const bizIds = memberships.map((m) => m.business_id);
-  const { data: businessesRows } = await supabase
+  const { data: businessesRows, error: bizErr } = await supabase
     .from("businesses")
     .select("*")
     .in("id", bizIds)
     .order("created_at", { ascending: true });
 
+  if (bizErr) {
+    console.error("[loadSupabaseState] businesses error:", bizErr.message);
+    return null;
+  }
   if (!businessesRows || businessesRows.length === 0) return null;
 
   const activeBiz =
