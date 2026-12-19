@@ -52,15 +52,7 @@ export const SMS_VARS: [string, string][] = [
   ["{isletme_adi}", "+ İşletme adı"],
 ];
 
-export const TR_CITIES: Record<string, string[]> = {
-  İstanbul: ["Kadıköy", "Beşiktaş", "Pendik", "Ümraniye", "Silivri", "Çatalca"],
-  Ankara: ["Çankaya", "Yenimahalle", "Keçiören", "Polatlı", "Sincan", "Gölbaşı"],
-  İzmir: ["Bornova", "Karşıyaka", "Konak", "Torbalı", "Ödemiş", "Menemen"],
-  Konya: ["Selçuklu", "Meram", "Karatay", "Bozkır", "Ereğli", "Akşehir"],
-  Bursa: ["Nilüfer", "Osmangazi", "Yıldırım", "İnegöl", "Karacabey"],
-  Antalya: ["Muratpaşa", "Kepez", "Konyaaltı", "Alanya", "Manavgat"],
-  Kayseri: ["Melikgazi", "Kocasinan", "Talas", "Develi"],
-};
+export { TR_CITIES } from "./tr-cities";
 
 export function sumArr(arr: AmountEntry[] | undefined): number {
   return (arr ?? []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
