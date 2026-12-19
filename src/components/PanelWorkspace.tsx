@@ -322,6 +322,7 @@ export function PanelWorkspace({
   });
 
   const [newBiz, setNewBiz] = useState({ name: "", city: "", district: "", phone: "" });
+  const [creatingBiz, setCreatingBiz] = useState(false);
 
   const notify = (msg: string) => {
     setToastMsg(msg);
@@ -408,16 +409,18 @@ export function PanelWorkspace({
     setState((prev) => updater(prev));
   };
 
-  const refreshFromSupabase = async (bizId?: string) => {
+  const refreshFromSupabase = async (bizId?: string): Promise<boolean> => {
     const remote = await loadSupabaseState(bizId ?? state.activeBusinessId);
     if (remote) {
       setState(remote);
       setDataSource("supabase");
+      return true;
     } else if (supabaseConfigured) {
       setState(createEmptyState());
       setDataSource("supabase");
       setRoute("baslangic");
     }
+    return false;
   };
 
   const getAnimal = (id: string | null) => (id ? state.animals.find((a) => a.id === id) ?? null : null);
@@ -432,8 +435,8 @@ export function PanelWorkspace({
   );
   const notInQueue = useMemo(() => state.animals.filter((a) => a.queueIndex == null), [state.animals]);
 
-  const go = (next: Route, nextParam: string | null = null) => {
-    if (supabaseConfigured && state.activeBusinessId === "init" && next !== "baslangic") {
+  const go = (next: Route, nextParam: string | null = null, force = false) => {
+    if (!force && supabaseConfigured && state.activeBusinessId === "init" && next !== "baslangic") {
       setRoute("baslangic");
       setMobileMenuOpen(false);
       notify("Başlamak için önce işletmenizi oluşturun.");
@@ -2589,25 +2592,39 @@ export function PanelWorkspace({
             {!needsOnboarding && (
               <button onClick={() => go("panel")} className="rounded-lg border border-[#cbd5d0] px-3 py-2 text-sm font-semibold">İptal</button>
             )}
-            <button onClick={async () => {
-              if (!newBiz.name.trim() || !newBiz.city || !newBiz.district) return notify("Tüm zorunlu alanları doldurun");
-              if (dataSource === "supabase") {
-                const res = await dbCreateBusiness({ name: newBiz.name.trim(), city: newBiz.city, district: newBiz.district, phone: newBiz.phone });
-                if (!res.ok || !res.data) return notify(res.error ?? "İşletme oluşturulamadı");
-                await refreshFromSupabase(res.data.businessId);
+            <button
+              disabled={creatingBiz}
+              onClick={async () => {
+                if (creatingBiz) return;
+                if (!newBiz.name.trim() || !newBiz.city || !newBiz.district) return notify("Tüm zorunlu alanları doldurun");
+                if (dataSource === "supabase") {
+                  setCreatingBiz(true);
+                  try {
+                    const res = await dbCreateBusiness({ name: newBiz.name.trim(), city: newBiz.city, district: newBiz.district, phone: newBiz.phone });
+                    if (!res.ok || !res.data) return notify(res.error ?? "İşletme oluşturulamadı");
+                    const loaded = await refreshFromSupabase(res.data.businessId);
+                    if (!loaded) return notify("İşletme oluşturuldu ancak yüklenemedi. Sayfayı yenileyin.");
+                    setNewBiz({ name: "", city: "", district: "", phone: "" });
+                    notify(`${newBiz.name.trim()} oluşturuldu`);
+                    go("panel", null, true);
+                  } finally {
+                    setCreatingBiz(false);
+                  }
+                  return;
+                }
+                const newId = uid("biz");
+                updateState((prev) => {
+                  const snap = { business: prev.business, groups: prev.groups, suppliers: prev.suppliers, purchases: prev.purchases, animals: prev.animals, customers: prev.customers, smsTemplates: prev.smsTemplates, smsHistory: prev.smsHistory, team: prev.team, queueSettings: prev.queueSettings };
+                  const newInfo = { id: newId, name: newBiz.name.trim(), code: `KC-${Math.floor(1000 + Math.random() * 8999)}`, phone: newBiz.phone, taxNo: "", city: newBiz.city, district: newBiz.district, address: "", tvCode: `TV-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.floor(10 + Math.random() * 89)}`, kurbanDate: "2027-05-16", smsBalance: 100 };
+                  return { ...prev, businesses: [...prev.businesses, { id: newId, name: newInfo.name }], activeBusinessId: newId, business: newInfo, groups: ["Kurbanlık", "Besi", "Damızlık"], suppliers: [], purchases: [], animals: [], customers: [], smsHistory: [], workspaces: { ...prev.workspaces, [prev.activeBusinessId]: snap } };
+                });
                 notify(`${newBiz.name} oluşturuldu`);
-                go("panel");
-                return;
-              }
-              const newId = uid("biz");
-              updateState((prev) => {
-                const snap = { business: prev.business, groups: prev.groups, suppliers: prev.suppliers, purchases: prev.purchases, animals: prev.animals, customers: prev.customers, smsTemplates: prev.smsTemplates, smsHistory: prev.smsHistory, team: prev.team, queueSettings: prev.queueSettings };
-                const newInfo = { id: newId, name: newBiz.name.trim(), code: `KC-${Math.floor(1000 + Math.random() * 8999)}`, phone: newBiz.phone, taxNo: "", city: newBiz.city, district: newBiz.district, address: "", tvCode: `TV-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.floor(10 + Math.random() * 89)}`, kurbanDate: "2027-05-16", smsBalance: 100 };
-                return { ...prev, businesses: [...prev.businesses, { id: newId, name: newInfo.name }], activeBusinessId: newId, business: newInfo, groups: ["Kurbanlık", "Besi", "Damızlık"], suppliers: [], purchases: [], animals: [], customers: [], smsHistory: [], workspaces: { ...prev.workspaces, [prev.activeBusinessId]: snap } };
-              });
-              notify(`${newBiz.name} oluşturuldu`);
-              go("panel");
-            }} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">İşletmeyi Oluştur</button>
+                go("panel", null, true);
+              }}
+              className="rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 px-4 py-2 text-sm font-semibold text-white"
+            >
+              {creatingBiz ? "Oluşturuluyor..." : "İşletmeyi Oluştur"}
+            </button>
           </div>
         </div>
       );
