@@ -192,15 +192,25 @@ function PurchaseBadge({ status }: { status: "paid" | "soon" | "debt" }) {
 export function PanelWorkspace({
   supabaseConfigured,
   userEmail,
+  initialState = null,
+  initialBusinessName = "",
+  serverNowMs = null,
 }: {
   supabaseConfigured: boolean;
   userEmail: string | null;
+  initialState?: AppState | null;
+  initialBusinessName?: string;
+  serverNowMs?: number | null;
 }) {
   const router = useRouter();
-  const [state, setState] = useState<AppState>(() => createEmptyState());
-  const [hydrated, setHydrated] = useState(false);
-  const [dataSource, setDataSource] = useState<"local" | "supabase">("local");
-  const [route, setRoute] = useState<Route>("panel");
+  const [state, setState] = useState<AppState>(() => initialState ?? createEmptyState());
+  const [hydrated, setHydrated] = useState(() => Boolean(supabaseConfigured));
+  const [dataSource, setDataSource] = useState<"local" | "supabase">(
+    supabaseConfigured ? "supabase" : "local"
+  );
+  const [route, setRoute] = useState<Route>(
+    supabaseConfigured && !initialState ? "baslangic" : "panel"
+  );
   const [param, setParam] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -321,7 +331,12 @@ export function PanelWorkspace({
     text: "Sayın {tam_ad}, {hayvan_no} numaralı kurbanınız için sıranız #{kesim_sirasi}, tahmini saatiniz {kesim_saati}. Kalan bakiye: {kalan_borc}. {isletme_adi}",
   });
 
-  const [newBiz, setNewBiz] = useState({ name: "", city: "", district: "", phone: "" });
+  const [newBiz, setNewBiz] = useState({
+    name: initialBusinessName,
+    city: "",
+    district: "",
+    phone: "",
+  });
   const [creatingBiz, setCreatingBiz] = useState(false);
 
   const notify = (msg: string) => {
@@ -333,24 +348,21 @@ export function PanelWorkspace({
     let active = true;
     const init = async () => {
       if (supabaseConfigured) {
+        if (initialState) {
+          // Server Component already fetched and hydrated the active business!
+          setBulk((prev) => (prev.date ? prev : { ...prev, date: new Date().toISOString().slice(0, 10) }));
+          return;
+        }
+        // Only run client check if server didn't provide initialState (e.g. session refreshed client-side)
         const remote = await loadSupabaseState();
         if (!active) return;
-        setDataSource("supabase");
         if (remote) {
           setState(remote);
+          setRoute("panel");
         } else {
-          // Authenticated user has no business yet (e.g. email confirmation flow).
-          // NEVER fall back to sample/seed data when Supabase is configured!
-          const supabase = createClient();
-          const userRes = supabase ? await supabase.auth.getUser() : null;
-          const metaBiz = String(userRes?.data?.user?.user_metadata?.business_name ?? "").trim();
-          if (metaBiz) {
-            setNewBiz((prev) => ({ ...prev, name: prev.name || metaBiz }));
-          }
           setRoute("baslangic");
         }
         setBulk((prev) => (prev.date ? prev : { ...prev, date: new Date().toISOString().slice(0, 10) }));
-        setHydrated(true);
         return;
       }
       try {
@@ -372,7 +384,7 @@ export function PanelWorkspace({
     return () => {
       active = false;
     };
-  }, [supabaseConfigured]);
+  }, [supabaseConfigured, initialState]);
 
   useEffect(() => {
     if (hydrated && dataSource === "local") {
@@ -1062,7 +1074,7 @@ export function PanelWorkspace({
                     </p>
                   </div>
                   <div className="text-right">
-                    <div className="text-2xl font-black tabular-nums leading-none">{hydrated ? daysUntil(state.business.kurbanDate) : "—"}</div>
+                    <div className="text-2xl font-black tabular-nums leading-none">{kurbanDays ?? "—"}</div>
                     <div className="text-[10px] font-bold text-[#5d6c65] tracking-wider">GÜN</div>
                   </div>
                 </div>
@@ -2637,6 +2649,15 @@ export function PanelWorkspace({
   const payCustAnimal = payCust ? getAnimalByNum(payCust.purchasedAnimalNumber) : null;
   const costAnimal = getAnimal(costModalAnimalId);
   const ekipAnimal = getAnimal(ekipModalAnimalId);
+  const kurbanDays =
+    serverNowMs != null
+      ? Math.max(
+          0,
+          Math.ceil((new Date(`${state.business.kurbanDate}T00:00:00`).getTime() - serverNowMs) / 86400000)
+        )
+      : hydrated && !supabaseConfigured
+        ? daysUntil(state.business.kurbanDate)
+        : null;
   const payPurchase = state.purchases.find((p) => p.id === purchasePayId) ?? null;
   const editPurchase = state.purchases.find((p) => p.id === editPurchaseId) ?? null;
 
@@ -2697,7 +2718,7 @@ export function PanelWorkspace({
           </div>
           <div className="space-y-0.5">
             <div className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-[#6e8f7d]">Kurban</div>
-            {navItem("kesim", "Kesim Sırası", <Scissors className="w-4 h-4" />, hydrated ? `${daysUntil(state.business.kurbanDate)}g` : "—")}
+            {navItem("kesim", "Kesim Sırası", <Scissors className="w-4 h-4" />, kurbanDays != null ? `${kurbanDays}g` : "—")}
             {navItem("siramatik", "Sıramatik (TV)", <Tv className="w-4 h-4" />)}
           </div>
           <div className="space-y-0.5">
