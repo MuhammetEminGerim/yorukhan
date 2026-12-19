@@ -16,6 +16,9 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/tv/") ||
     pathname.startsWith("/api/tv/") ||
     pathname.startsWith("/_next") ||
+    pathname.startsWith("/icons/") ||
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/sw.js" ||
     pathname === "/favicon.ico";
 
   const { url, publishableKey } = getSupabaseEnv();

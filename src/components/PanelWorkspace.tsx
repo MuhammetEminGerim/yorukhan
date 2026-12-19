@@ -7,9 +7,11 @@ import {
   BarChart3,
   ClipboardList,
   Database,
+  Download,
   FileSpreadsheet,
   Home,
   LogOut,
+  Menu,
   MessageSquare,
   Plus,
   Printer,
@@ -113,6 +115,7 @@ import {
 } from "@/lib/supabase/mutations";
 import { MultiFilter } from "./MultiFilter";
 import { ShareBoxes } from "./ShareBoxes";
+import { InstallGuideModal, MobileInstallBanner, usePWAInstall } from "./InstallAppPrompt";
 
 const STORE_KEY = "kurban_next_local_v1";
 
@@ -200,6 +203,8 @@ export function PanelWorkspace({
   const [route, setRoute] = useState<Route>("panel");
   const [param, setParam] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const pwa = usePWAInstall();
 
   // Filters
   const [aSearch, setASearch] = useState("");
@@ -376,6 +381,7 @@ export function PanelWorkspace({
         setEditPurchaseId(null);
         setQueueSettingsOpen(false);
         setTplModalOpen(false);
+        setMobileMenuOpen(false);
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -413,6 +419,7 @@ export function PanelWorkspace({
   const go = (next: Route, nextParam: string | null = null) => {
     setRoute(next);
     setParam(nextParam);
+    setMobileMenuOpen(false);
     if (next === "hayvan_yeni" && !nextParam) {
       setDraftAnimal({
         id: null,
@@ -1923,29 +1930,31 @@ export function PanelWorkspace({
                 ))}
                 <input value={gSearch} onChange={(e) => setGSearch(e.target.value)} placeholder="Tedarikçi veya küpe no..." className="rounded-lg border border-[#cbd5d0] px-3 py-1 text-xs" />
               </div>
-              <table className="w-full text-[13px] border-collapse">
-                <thead><tr className="bg-[#f8faf9] border-b border-[#dfe5e2] text-[11px] uppercase text-[#5d6c65]"><th className="text-left p-2">Tarih</th><th className="text-left p-2">Tedarikçi</th><th className="text-left p-2">Hayvanlar</th><th className="text-right p-2">Tutar</th><th className="text-right p-2">Ödenen</th><th className="text-left p-2">Durum</th><th></th></tr></thead>
-                <tbody>
-                  {list.map((p) => {
-                    const d = Math.max(0, p.totalAmount - p.paidAmount);
-                    return (
-                      <tr key={p.id} onClick={() => go("alis_detay", p.id)} className="border-b last:border-b-0 border-[#edf1ef] hover:bg-[#f6faf8] cursor-pointer">
-                        <td className="p-2">{fmtDate(p.date)}</td>
-                        <td className="p-2 font-semibold">{getSupplier(p.supplierId)?.name ?? "Belirtilmedi"}</td>
-                        <td className="p-2">{p.animalNumbers.join(", ")}</td>
-                        <td className="p-2 text-right tabular-nums">{money0(p.totalAmount)}</td>
-                        <td className="p-2 text-right tabular-nums text-emerald-700 font-semibold">{money0(p.paidAmount)}</td>
-                        <td className="p-2"><PurchaseBadge status={purchaseStatus(p)} /></td>
-                        <td className="p-2 text-right" onClick={(e) => e.stopPropagation()}>{d > 0 && <button onClick={() => setPurchasePayId(p.id)} className="rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white">Ödeme ekle</button>}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[600px] text-[13px] border-collapse">
+                  <thead><tr className="bg-[#f8faf9] border-b border-[#dfe5e2] text-[11px] uppercase text-[#5d6c65]"><th className="text-left p-2">Tarih</th><th className="text-left p-2">Tedarikçi</th><th className="text-left p-2">Hayvanlar</th><th className="text-right p-2">Tutar</th><th className="text-right p-2">Ödenen</th><th className="text-left p-2">Durum</th><th></th></tr></thead>
+                  <tbody>
+                    {list.map((p) => {
+                      const d = Math.max(0, p.totalAmount - p.paidAmount);
+                      return (
+                        <tr key={p.id} onClick={() => go("alis_detay", p.id)} className="border-b last:border-b-0 border-[#edf1ef] hover:bg-[#f6faf8] cursor-pointer">
+                          <td className="p-2 whitespace-nowrap">{fmtDate(p.date)}</td>
+                          <td className="p-2 font-semibold">{getSupplier(p.supplierId)?.name ?? "Belirtilmedi"}</td>
+                          <td className="p-2">{p.animalNumbers.join(", ")}</td>
+                          <td className="p-2 text-right tabular-nums whitespace-nowrap">{money0(p.totalAmount)}</td>
+                          <td className="p-2 text-right tabular-nums text-emerald-700 font-semibold whitespace-nowrap">{money0(p.paidAmount)}</td>
+                          <td className="p-2"><PurchaseBadge status={purchaseStatus(p)} /></td>
+                          <td className="p-2 text-right" onClick={(e) => e.stopPropagation()}>{d > 0 && <button onClick={() => setPurchasePayId(p.id)} className="rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white whitespace-nowrap">Ödeme ekle</button>}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : (
-            <div className="rounded-xl bg-white border border-[#dfe5e2] p-4 shadow-sm">
-              <table className="w-full text-[13px] border-collapse">
+            <div className="rounded-xl bg-white border border-[#dfe5e2] p-4 shadow-sm overflow-x-auto">
+              <table className="w-full min-w-[420px] text-[13px] border-collapse">
                 <thead><tr className="bg-[#f8faf9] border-b border-[#dfe5e2] text-[11px] uppercase text-[#5d6c65]"><th className="text-left p-2">Tedarikçi</th><th className="text-left p-2">Telefon</th><th className="text-right p-2">Alış</th><th className="text-right p-2">Borç</th></tr></thead>
                 <tbody>
                   {state.suppliers.map((s) => {
@@ -1954,9 +1963,9 @@ export function PanelWorkspace({
                     return (
                       <tr key={s.id} onClick={() => go("tedarikci_detay", s.id)} className="border-b last:border-b-0 border-[#edf1ef] hover:bg-[#f6faf8] cursor-pointer">
                         <td className="p-2 font-semibold">{s.name}</td>
-                        <td className="p-2 text-[#5d6c65]">{s.phone || "-"}</td>
+                        <td className="p-2 text-[#5d6c65] whitespace-nowrap">{s.phone || "-"}</td>
                         <td className="p-2 text-right tabular-nums">{ps.length}</td>
-                        <td className={`p-2 text-right tabular-nums font-bold ${debt > 0 ? "text-red-700" : ""}`}>{money0(debt)}</td>
+                        <td className={`p-2 text-right tabular-nums font-bold whitespace-nowrap ${debt > 0 ? "text-red-700" : ""}`}>{money0(debt)}</td>
                       </tr>
                     );
                   })}
@@ -1989,7 +1998,7 @@ export function PanelWorkspace({
             {p.dueDate && <span>Vade: <strong className="text-[#14201a]">{fmtDate(p.dueDate)}</strong></span>}
             {p.note && <span>Not: <strong className="text-[#14201a]">{p.note}</strong></span>}
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-xl bg-white border border-[#dfe5e2] p-4"><div className="text-xs text-[#5d6c65]">Toplam</div><div className="text-xl font-extrabold tabular-nums">{money0(p.totalAmount)}</div></div>
             <div className="rounded-xl bg-white border border-[#dfe5e2] p-4"><div className="text-xs text-[#5d6c65]">Ödenen</div><div className="text-xl font-extrabold tabular-nums text-emerald-700">{money0(p.paidAmount)}</div></div>
             <div className="rounded-xl bg-white border border-[#dfe5e2] p-4"><div className="text-xs text-[#5d6c65]">Kalan</div><div className="text-xl font-extrabold tabular-nums text-red-700">{money0(debt)}</div></div>
@@ -2497,6 +2506,26 @@ export function PanelWorkspace({
               </div>
             </div>
 
+            <div className="rounded-xl bg-white border border-[#dfe5e2] p-4 shadow-sm space-y-2">
+              <h3 className="font-bold text-sm">Mobil Uygulama (Android / iOS)</h3>
+              <p className="text-xs text-[#5d6c65]">
+                Paneli telefonunda uygulama gibi tam ekran kullanmak için ana ekrana ekleyebilirsin.
+              </p>
+              {pwa.installed ? (
+                <div className="inline-flex rounded-full bg-emerald-100 text-emerald-800 px-3 py-1 text-xs font-bold">
+                  Uygulama olarak yüklü
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={pwa.triggerInstall}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-3 py-2 text-xs font-semibold text-white"
+                >
+                  <Download className="w-3.5 h-3.5" /> Uygulamayı İndir / Ana Ekrana Ekle
+                </button>
+              )}
+            </div>
+
             <div className="rounded-xl bg-white border border-red-200 p-4 space-y-2">
               <h3 className="font-bold text-sm text-red-700">Hesabımı / İşletmeyi Sil</h3>
               {!deleteBizOpen ? (
@@ -2566,18 +2595,40 @@ export function PanelWorkspace({
 
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-[248px_1fr]">
-      <aside className="bg-[#0d1d16] text-[#dbe8e1] p-3 flex flex-col gap-3 lg:sticky lg:top-0 lg:h-screen overflow-y-auto">
+      {/* Mobile drawer backdrop */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-[264px] lg:w-auto bg-[#0d1d16] text-[#dbe8e1] p-3 pt-safe pb-safe flex flex-col gap-3 overflow-y-auto transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+          mobileMenuOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
+        }`}
+      >
         <div className="rounded-xl bg-white/5 border border-white/10 p-2.5 space-y-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500 text-[#052e16] font-black grid place-items-center shrink-0">
-              {(state.business.name || "K")[0].toUpperCase()}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-emerald-500 text-[#052e16] font-black grid place-items-center shrink-0">
+                {(state.business.name || "Y")[0].toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <div className="font-bold text-[13px] text-white truncate">{state.business.name}</div>
+                <div className="text-[11px] text-[#8fb09f]">{dataSource === "supabase" ? "Supabase Canlı" : "Yerel Önizleme"}</div>
+              </div>
             </div>
-            <div className="min-w-0">
-              <div className="font-bold text-[13px] text-white truncate">{state.business.name}</div>
-              <div className="text-[11px] text-[#8fb09f]">{dataSource === "supabase" ? "Supabase Canlı" : "Yerel Önizleme"}</div>
-            </div>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="lg:hidden rounded-lg p-1.5 text-[#9fc2b0] hover:bg-white/10"
+              aria-label="Menüyü kapat"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <select value={state.activeBusinessId} onChange={(e) => switchBusiness(e.target.value)} className="w-full rounded-md bg-white/10 border border-white/15 px-2 py-1 text-xs text-white">
+          <select value={state.activeBusinessId} onChange={(e) => switchBusiness(e.target.value)} className="w-full rounded-md bg-white/10 border border-white/15 px-2 py-1.5 text-xs text-white">
             {state.businesses.map((b) => <option key={b.id} value={b.id} className="text-slate-900">{b.name}</option>)}
             <option value="__new__" className="text-slate-900">+ Yeni işletme oluştur</option>
           </select>
@@ -2610,6 +2661,18 @@ export function PanelWorkspace({
         </nav>
 
         <div className="mt-auto border-t border-white/10 pt-2.5 space-y-1.5 text-[11px] text-[#8fb09f]">
+          {pwa.ready && !pwa.installed && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                pwa.triggerInstall();
+              }}
+              className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 py-2 text-xs font-bold text-white"
+            >
+              <Download className="w-3.5 h-3.5" /> Uygulamayı İndir
+            </button>
+          )}
           {userEmail && <div className="truncate px-1">{userEmail}</div>}
           {supabaseConfigured && (
             <button onClick={handleLogout} className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/15 py-1.5 text-xs font-semibold text-white">
@@ -2623,24 +2686,85 @@ export function PanelWorkspace({
       </aside>
 
       <div className="min-w-0 flex flex-col">
-        <header className="topbar sticky top-0 z-30 bg-white border-b border-[#dfe5e2] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-lg font-extrabold">{TITLES[route]}</h1>
-            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${dataSource === "supabase" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+        <header className="topbar sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#dfe5e2] px-3 sm:px-5 pt-safe pb-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden rounded-lg border border-[#dfe5e2] bg-[#f8faf9] p-2 text-[#14201a] shrink-0"
+              aria-label="Menüyü aç"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <h1 className="text-base sm:text-lg font-extrabold truncate">{TITLES[route]}</h1>
+            <span className={`hidden sm:inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold shrink-0 ${dataSource === "supabase" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
               {dataSource === "supabase" ? "Supabase Bağlı" : "Yerel Mod (.env.local bekleniyor)"}
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => setSearchOpen(true)} className="inline-flex items-center gap-2 rounded-lg border border-[#dfe5e2] bg-[#f8faf9] px-3 py-1.5 text-xs text-[#5d6c65] min-w-[210px]">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {pwa.ready && !pwa.installed && (
+              <button
+                type="button"
+                onClick={pwa.triggerInstall}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-2.5 py-1.5 text-xs font-semibold text-white"
+                title="Uygulamayı ana ekrana ekle"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Uygulama İndir</span>
+              </button>
+            )}
+            <button onClick={() => setSearchOpen(true)} className="inline-flex items-center gap-2 rounded-lg border border-[#dfe5e2] bg-[#f8faf9] px-2.5 sm:px-3 py-1.5 text-xs text-[#5d6c65] sm:min-w-[200px]" aria-label="Ara">
               <Search className="w-3.5 h-3.5" />
-              <span>Hayvan veya müşteri ara...</span>
-              <kbd className="ml-auto rounded border border-[#dfe5e2] bg-white px-1 text-[10px]">Ctrl+K</kbd>
+              <span className="hidden sm:inline">Hayvan veya müşteri ara...</span>
+              <kbd className="hidden sm:inline ml-auto rounded border border-[#dfe5e2] bg-white px-1 text-[10px]">Ctrl+K</kbd>
             </button>
-            {!supabaseConfigured && <Link href="/giris" className="rounded-lg border border-[#cbd5d0] px-3 py-1.5 text-xs font-semibold hover:bg-[#f8faf9]">Giriş Sayfası</Link>}
+            {!supabaseConfigured && <Link href="/giris" className="hidden sm:inline-flex rounded-lg border border-[#cbd5d0] px-3 py-1.5 text-xs font-semibold hover:bg-[#f8faf9]">Giriş Sayfası</Link>}
           </div>
         </header>
-        <main className="p-5 max-w-[1360px] w-full">{renderView()}</main>
+        <main className="p-3 sm:p-5 pb-24 lg:pb-6 max-w-[1360px] w-full">
+          <MobileInstallBanner
+            ready={pwa.ready}
+            installed={pwa.installed}
+            isMobile={pwa.isMobile}
+            onInstall={pwa.triggerInstall}
+          />
+          {renderView()}
+        </main>
       </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="mobile-bottom-nav lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-[#dfe5e2] grid grid-cols-5 px-1 pt-1.5 pb-safe">
+        {(
+          [
+            ["panel", "Ana", Home],
+            ["hayvanlar", "Hayvan", ClipboardList],
+            ["musteriler", "Müşteri", Users],
+            ["odemeler", "Ödeme", Wallet],
+            ["kesim", "Kesim", Scissors],
+          ] as [Route, string, typeof Home][]
+        ).map(([r, label, Icon]) => {
+          const active = activeNav === r;
+          return (
+            <button
+              key={r}
+              type="button"
+              onClick={() => go(r)}
+              className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold transition ${
+                active ? "text-emerald-700" : "text-[#5d6c65]"
+              }`}
+            >
+              <Icon className={`w-[18px] h-[18px] ${active ? "stroke-[2.5]" : ""}`} />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <InstallGuideModal
+        open={pwa.guideOpen}
+        onClose={() => pwa.setGuideOpen(false)}
+        isIOS={pwa.isIOS}
+      />
 
       {/* Global Search Modal */}
       {searchOpen && (
@@ -2955,7 +3079,7 @@ export function PanelWorkspace({
       )}
 
       {toastMsg && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-xl bg-[#102018] text-white px-4 py-2.5 text-sm shadow-lg">
+        <div className="fixed bottom-20 lg:bottom-5 right-4 left-4 sm:left-auto z-50 rounded-xl bg-[#102018] text-white px-4 py-2.5 text-sm shadow-lg text-center sm:text-left">
           {toastMsg}
         </div>
       )}
